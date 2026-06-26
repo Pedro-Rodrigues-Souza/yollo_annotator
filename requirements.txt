@@ -1,0 +1,11 @@
+# Dependencias do YOLO Annotator
+# Instale com: pip install -r requirements.txt
+
+# --- Obrigatorias (interface, nucleo e inferencia de imagem) ---
+PySide6>=6.6        # GUI em Qt6 (telas, dialogos, widgets)
+numpy>=1.24         # imagens como ndarray e operacoes numericas
+Pillow>=10.0        # leitura/escrita de imagens e redimensionamento (letterbox)
+onnxruntime>=1.16   # executar o modelo YOLOv8 .onnx (inferencia real)
+
+# --- Opcionais ---
+# opencv-python>=4.8  # leitura de video quadro-a-quadro (etapa de video, em breve)

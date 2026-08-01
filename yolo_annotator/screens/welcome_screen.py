@@ -70,7 +70,9 @@ class WelcomeScreen(QWidget):
 
         btn_video = QPushButton("Anotar Video", card)
         btn_video.setMinimumHeight(48)
-        btn_video.setToolTip("Anotacao de video quadro a quadro (em desenvolvimento).")
+        btn_video.setToolTip(
+            "Abra um video para anotar quadro a quadro e montar um dataset."
+        )
         btn_video.clicked.connect(self.openVideoRequested.emit)
 
         hint = QLabel(

@@ -9,6 +9,9 @@ from PySide6.QtWidgets import QGraphicsItem, QGraphicsRectItem
 # Tamanho da alca de redimensionamento em pixels de item.
 HANDLE = 8
 
+# Altura do texto do rotulo, em pixels de cena.
+LABEL_PX = 13
+
 # Cursores por alca (alcas de canto/lateral).
 _HANDLE_CURSORS = {
     "tl": Qt.SizeFDiagCursor,
@@ -47,6 +50,10 @@ class EditableBoxItem(QGraphicsRectItem):
         # Callback opcional chamado quando a geometria muda.
         self.on_geometry_changed = None  # callable | None
 
+        # Visibilidade do rotulo (controlavel pela UI).
+        self.show_label: bool = True
+        self.show_confidence: bool = True
+
         # Estado de redimensionamento.
         self._resizing: bool = False
         self._active_handle: str | None = None
@@ -62,9 +69,17 @@ class EditableBoxItem(QGraphicsRectItem):
     # Geometria / forma                                                   #
     # ------------------------------------------------------------------ #
     def boundingRect(self) -> QRectF:
-        """Inclui margem para alcas e espessura da caneta."""
+        """Inclui margem das alcas, da caneta E da tag de rotulo.
+
+        Incluir a area do rotulo e essencial: do contrario o Qt nao
+        invalida/repinta a regiao do rotulo e restam artefatos na tela.
+        """
         margin = HANDLE / 2.0 + 2.0
-        return self.rect().adjusted(-margin, -margin, margin, margin)
+        rect = self.rect().adjusted(-margin, -margin, margin, margin)
+        label = self._label_rect()
+        if label is not None:
+            rect = rect.united(label)
+        return rect
 
     def shape(self):
         """Forma de interacao incluindo a area das alcas."""
@@ -83,61 +98,75 @@ class EditableBoxItem(QGraphicsRectItem):
         rect = self.rect()
         selected = self.isSelected()
 
-        # Caneta da borda: mais grossa e tracejada quando selecionada.
+        # Caneta da borda "cosmetica": espessura constante na tela,
+        # independente do zoom, mantendo o contorno fino e limpo.
         pen = QPen(self.color)
-        if selected:
-            pen.setWidthF(2.5)
-            pen.setStyle(Qt.DashLine)
-        else:
-            pen.setWidthF(1.8)
-            pen.setStyle(Qt.SolidLine)
+        pen.setCosmetic(True)
+        pen.setWidth(2)
+        pen.setStyle(Qt.DashLine if selected else Qt.SolidLine)
         painter.setPen(pen)
 
-        # Preenchimento translucido.
-        fill = QColor(self.color)
-        fill.setAlpha(40)
-        painter.setBrush(QBrush(fill))
+        # Sem preenchimento quando nao selecionada (cenas densas ficam limpas);
+        # leve preenchimento na caixa selecionada para destaca-la.
+        if selected:
+            fill = QColor(self.color)
+            fill.setAlpha(55)
+            painter.setBrush(QBrush(fill))
+        else:
+            painter.setBrush(Qt.NoBrush)
         painter.drawRect(rect)
 
-        # Rotulo: 'nome  conf%' em uma tag preenchida acima do topo-esquerdo.
-        self._paint_label(painter, rect)
+        # Rotulo compacto (nome [+ conf%]) numa tag preenchida.
+        if self.show_label:
+            self._paint_label(painter)
 
         # Alcas (apenas quando selecionada).
         if selected:
             self._paint_handles(painter)
 
-    def _paint_label(self, painter, rect: QRectF) -> None:
-        """Desenha a tag de rotulo com texto branco."""
-        conf_pct = int(round(self.confidence * 100))
-        text = f"{self.class_name}  {conf_pct}%"
-
+    # ------------------------------------------------------------------ #
+    # Rotulo                                                              #
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _label_font() -> QFont:
+        """Fonte compacta do rotulo (tamanho em pixels de cena)."""
         font = QFont()
-        font.setPointSize(9)
+        font.setPixelSize(LABEL_PX)
         font.setBold(True)
-        painter.setFont(font)
+        return font
 
-        metrics = QFontMetrics(font)
-        text_w = metrics.horizontalAdvance(text)
-        text_h = metrics.height()
-        pad_x = 4
-        pad_y = 2
+    def _label_text(self) -> str:
+        """Texto do rotulo: nome e, opcionalmente, a confianca."""
+        # Caixas adicionadas manualmente (conf ~1.0) mostram so o nome.
+        if self.show_confidence and self.confidence < 0.999:
+            return f"{self.class_name} {int(round(self.confidence * 100))}%"
+        return self.class_name
 
-        tag_w = text_w + pad_x * 2
-        tag_h = text_h + pad_y * 2
-        tag_x = rect.left()
-        tag_y = rect.top() - tag_h
-        # Se nao houver espaco acima, coloca a tag dentro do topo da caixa.
-        if tag_y < 0:
-            tag_y = rect.top()
+    def _label_rect(self) -> QRectF | None:
+        """Retangulo da tag de rotulo em coords do item (None se oculto)."""
+        if not self.show_label:
+            return None
+        metrics = QFontMetrics(self._label_font())
+        text = self._label_text()
+        tag_w = metrics.horizontalAdvance(text) + 8.0
+        tag_h = metrics.height() + 2.0
+        r = self.rect()
+        tag_y = r.top() - tag_h
+        if tag_y < 0:  # sem espaco acima -> desenha dentro do topo
+            tag_y = r.top()
+        return QRectF(r.left(), tag_y, tag_w, tag_h)
 
-        tag_rect = QRectF(tag_x, tag_y, tag_w, tag_h)
-
+    def _paint_label(self, painter) -> None:
+        """Desenha a tag de rotulo com texto branco."""
+        tag = self._label_rect()
+        if tag is None:
+            return
+        painter.setFont(self._label_font())
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(self.color))
-        painter.drawRect(tag_rect)
-
+        painter.drawRect(tag)
         painter.setPen(QPen(QColor(255, 255, 255)))
-        painter.drawText(tag_rect, Qt.AlignCenter, text)
+        painter.drawText(tag, Qt.AlignCenter, self._label_text())
 
     def _paint_handles(self, painter) -> None:
         """Desenha os 8 quadradinhos brancos com borda colorida."""
@@ -264,6 +293,10 @@ class EditableBoxItem(QGraphicsRectItem):
     def itemChange(self, change, value):
         if change == QGraphicsItem.ItemPositionHasChanged:
             self._notify()
+        elif change == QGraphicsItem.ItemSelectedHasChanged:
+            # Caixa selecionada vem para a frente: seu rotulo nunca fica oculto
+            # por caixas sobrepostas.
+            self.setZValue(1.0 if value else 0.0)
         return super().itemChange(change, value)
 
     # ------------------------------------------------------------------ #
@@ -271,6 +304,7 @@ class EditableBoxItem(QGraphicsRectItem):
     # ------------------------------------------------------------------ #
     def set_class(self, class_id: int, class_name: str, color: QColor) -> None:
         """Atualiza a classe (id, nome e cor) da caixa."""
+        self.prepareGeometryChange()  # nome muda a largura da tag
         self.class_id = int(class_id)
         self.class_name = str(class_name)
         self.color = QColor(color)
@@ -278,7 +312,15 @@ class EditableBoxItem(QGraphicsRectItem):
 
     def set_confidence(self, value: float) -> None:
         """Atualiza a confianca exibida no rotulo."""
+        self.prepareGeometryChange()
         self.confidence = float(value)
+        self.update()
+
+    def set_label_visibility(self, show_label: bool, show_confidence: bool) -> None:
+        """Controla a exibicao do rotulo e da confianca."""
+        self.prepareGeometryChange()  # boundingRect depende do rotulo
+        self.show_label = bool(show_label)
+        self.show_confidence = bool(show_confidence)
         self.update()
 
     def scene_rect(self) -> QRectF:

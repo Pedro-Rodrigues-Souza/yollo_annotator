@@ -298,30 +298,40 @@ class MainWindow(QMainWindow):
         if not path:
             return
         if not self.video.open(path):
-            QMessageBox.critical(self, "Erro", "Nao foi possivel abrir o video.")
+            QMessageBox.critical(
+                self, "Erro", self.video.last_error or "Nao foi possivel abrir o video."
+            )
             return
 
         self.session.source_path = path
         self.goto(SCREEN_VIDEO)
-        self._show_current_frame()
+        self._display_frame(self.video.current_frame())
         self.video_screen.set_dataset_count(self.session.sample_count())
-        if self.video.is_demo():
-            self.statusBar().showMessage(
-                "Video em modo demonstracao (opencv indisponivel): quadros sinteticos."
-            )
-        else:
-            self.statusBar().showMessage(f"Video aberto: {os.path.basename(path)}")
+        self.statusBar().showMessage(
+            f"Video aberto: {os.path.basename(path)} ({self.video.frame_count()} quadros)."
+        )
 
-    def _show_current_frame(self) -> None:
-        """Exibe o quadro atual do video na tela de video."""
-        frame = self.video.current_frame()
+    def _display_frame(self, frame) -> None:
+        """Exibe um quadro e, se houver modelo, roda a inferencia automaticamente."""
         if frame is None:
             return
         self.session.current_image = frame
-        self.session.current_detections = []
         self.video_screen.set_frame(
             frame, self.video.current_index(), self.video.frame_count()
         )
+        if self.inference.is_loaded():
+            try:
+                dets = self.inference.infer(frame)
+            except InferenceError:
+                dets = []
+            self.session.current_detections = dets
+            self.video_screen.set_detections(dets)
+        else:
+            self.session.current_detections = []
+
+    def _show_current_frame(self) -> None:
+        """Exibe o quadro atual do video na tela de video."""
+        self._display_frame(self.video.current_frame())
 
     def _video_next(self) -> None:
         """Avanca um quadro do video."""
@@ -329,11 +339,7 @@ class MainWindow(QMainWindow):
         if frame is None:
             self.statusBar().showMessage("Ja esta no ultimo quadro.")
             return
-        self.session.current_image = frame
-        self.session.current_detections = []
-        self.video_screen.set_frame(
-            frame, self.video.current_index(), self.video.frame_count()
-        )
+        self._display_frame(frame)
 
     def _video_prev(self) -> None:
         """Retrocede um quadro do video."""
@@ -341,11 +347,7 @@ class MainWindow(QMainWindow):
         if frame is None:
             self.statusBar().showMessage("Ja esta no primeiro quadro.")
             return
-        self.session.current_image = frame
-        self.session.current_detections = []
-        self.video_screen.set_frame(
-            frame, self.video.current_index(), self.video.frame_count()
-        )
+        self._display_frame(frame)
 
     def _video_infer(self) -> None:
         """Roda inferencia sobre o quadro atual do video."""
@@ -466,6 +468,10 @@ class MainWindow(QMainWindow):
             self.inference.iou_threshold = self.session.iou_threshold
             self._show_labels = bool(values.get("show_labels", self._show_labels))
             self._show_confidence = bool(values.get("show_confidence", self._show_confidence))
+            # Aplica a exibicao de rotulos nas duas telas e sincroniza os botoes.
+            for screen in (self.image_screen, self.video_screen):
+                screen.canvas.set_label_options(self._show_labels, self._show_confidence)
+                screen.set_labels_checked(self._show_labels)
             self.statusBar().showMessage("Configuracoes aplicadas.")
 
     def _show_about(self) -> None:

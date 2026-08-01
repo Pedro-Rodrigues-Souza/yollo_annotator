@@ -51,7 +51,7 @@ class AboutDialog(QDialog):
             "<li><b>NumPy</b> &mdash; manipulacao das imagens como arrays.</li>"
             "<li><b>Pillow</b> &mdash; leitura e escrita de imagens.</li>"
             "<li><b>onnxruntime</b> &mdash; inferencia do modelo YOLOv8 em ONNX.</li>"
-            "<li><b>OpenCV</b> &mdash; leitura de video quadro a quadro (opcional, em breve).</li>"
+            "<li><b>OpenCV</b> &mdash; leitura de video quadro a quadro.</li>"
             "</ul>"
             "<p><b>Autor:</b> Projeto academico de Interacao Humano-Computador.</p>"
         )

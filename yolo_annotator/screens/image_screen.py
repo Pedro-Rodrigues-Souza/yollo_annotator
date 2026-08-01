@@ -53,6 +53,10 @@ class ImageScreen(QWidget):
         self._btn_draw = QPushButton("Modo Desenho")
         self._btn_draw.setCheckable(True)
         self._btn_delete = QPushButton("Remover Caixa")
+        self._btn_labels = QPushButton("Rotulos")
+        self._btn_labels.setCheckable(True)
+        self._btn_labels.setChecked(True)
+        self._btn_labels.setToolTip("Mostrar/ocultar os rotulos das caixas.")
         self._btn_save = QPushButton("Salvar Rotulo (YOLO)")
         self._btn_back = QPushButton("Voltar")
 
@@ -62,6 +66,7 @@ class ImageScreen(QWidget):
             self._btn_add,
             self._btn_draw,
             self._btn_delete,
+            self._btn_labels,
             self._btn_save,
         ):
             toolbar.addWidget(btn)
@@ -104,6 +109,7 @@ class ImageScreen(QWidget):
         self._btn_add.clicked.connect(self.addBoxRequested.emit)
         self._btn_draw.toggled.connect(self._on_toggle_draw)
         self._btn_delete.clicked.connect(self.deleteBoxRequested.emit)
+        self._btn_labels.toggled.connect(self.canvas.set_labels_visible)
         self._btn_save.clicked.connect(self.saveRequested.emit)
         self._btn_back.clicked.connect(self.backRequested.emit)
 
@@ -166,3 +172,9 @@ class ImageScreen(QWidget):
     def set_draw_mode(self, enabled: bool) -> None:
         """Sincroniza o botao de modo desenho com o estado externo."""
         self._btn_draw.setChecked(enabled)
+
+    def set_labels_checked(self, checked: bool) -> None:
+        """Sincroniza o botao 'Rotulos' com o estado externo (sem reemitir)."""
+        self._btn_labels.blockSignals(True)
+        self._btn_labels.setChecked(checked)
+        self._btn_labels.blockSignals(False)

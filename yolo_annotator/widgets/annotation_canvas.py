@@ -40,6 +40,10 @@ class AnnotationCanvas(QGraphicsView):
         self._registry: ClassRegistry = ClassRegistry()
         self._current_class_id: int = 0
 
+        # Visibilidade dos rotulos (aplicada a todas as caixas).
+        self._show_labels: bool = True
+        self._show_confidence: bool = True
+
         # Modo desenho (arrasto cria nova caixa).
         self._draw_mode: bool = False
         self._drawing: bool = False
@@ -71,6 +75,21 @@ class AnnotationCanvas(QGraphicsView):
     def is_draw_mode(self) -> bool:
         """Retorna True se o modo desenho esta ativo."""
         return self._draw_mode
+
+    def set_label_options(self, show_labels: bool, show_confidence: bool) -> None:
+        """Define a exibicao de rotulos e confianca em todas as caixas."""
+        self._show_labels = bool(show_labels)
+        self._show_confidence = bool(show_confidence)
+        for box in self._boxes:
+            box.set_label_visibility(self._show_labels, self._show_confidence)
+
+    def set_labels_visible(self, visible: bool) -> None:
+        """Liga/desliga os rotulos, preservando a opcao de confianca."""
+        self.set_label_options(bool(visible), self._show_confidence)
+
+    def labels_visible(self) -> bool:
+        """Retorna True se os rotulos estao visiveis."""
+        return self._show_labels
 
     # ------------------------------------------------------------------ #
     # Imagem                                                              #
@@ -160,6 +179,7 @@ class AnnotationCanvas(QGraphicsView):
             confidence,
         )
         box.setPos(x, y)
+        box.set_label_visibility(self._show_labels, self._show_confidence)
         box.on_geometry_changed = lambda *_: self.detectionsChanged.emit()
         self._scene.addItem(box)
         self._boxes.append(box)
